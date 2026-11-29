@@ -3,7 +3,8 @@ import { refreshJobs, selectJob } from "./jobs/index.js";
 import { getToken } from "./session.js";
 import { FALLBACK_VIDEO_QUALITIES, state } from "./state.js";
 import { els } from "./ui/elements.js";
-import { clearMessage, setMessage } from "./ui/messages.js";
+import { clearMessage, setMessage, showCopyToast } from "./ui/messages.js";
+import { copyText } from "./utils/clipboard.js";
 import { formatBytes, formatDuration, hostFromUrl } from "./utils/format.js";
 
 export function schedulePreview() {
@@ -28,6 +29,7 @@ export async function loadPreview() {
   const requestId = ++state.previewRequestId;
   clearMessage("preview");
   state.preview = null;
+  state.transcript = null;
   setPreviewLoading(true);
   renderPreview();
 
@@ -81,6 +83,7 @@ export function renderPreview() {
     .filter(Boolean)
     .join(" / ");
 
+  renderTranscriptButton();
   els.modeAudio.classList.toggle("active", state.mode === "audio");
   els.modeVideo.classList.toggle("active", state.mode === "video");
   renderQualityOptions();
@@ -109,6 +112,50 @@ export async function createJob() {
   await refreshJobs({ silent: true });
   await selectJob(data.job_id, { silent: true });
   setMessage("preview", data.reused ? "Existing job selected." : "Job queued.", "success");
+}
+
+export async function copyTranscript() {
+  const p = state.preview;
+  if (!p || p.is_playlist || state.transcriptLoading) return;
+  clearMessage("preview");
+
+  if (state.transcript?.url !== p.url) {
+    state.transcriptLoading = true;
+    renderTranscriptButton();
+    try {
+      state.transcript = await api("/jobs/transcript", {
+        method: "POST",
+        body: JSON.stringify({ url: p.url }),
+      });
+    } finally {
+      state.transcriptLoading = false;
+      renderTranscriptButton();
+    }
+    if (state.preview?.url !== p.url) return;
+  }
+
+  const t = state.transcript;
+  try {
+    await copyText(t.text);
+  } catch {
+    // Some browsers refuse clipboard writes after a slow request; the transcript
+    // is cached, so a second click copies it immediately.
+    setMessage("preview", "Transcript is ready. Click Copy Transcript again to copy it.", "info");
+    return;
+  }
+  const kind = t.is_auto_generated ? "auto-generated" : "captions";
+  const words = t.text.split(/\s+/).filter(Boolean).length;
+  showCopyToast("Transcript copied");
+  setMessage("preview", `Transcript copied (${t.language}, ${kind}, ${words} words).`, "success");
+}
+
+function renderTranscriptButton() {
+  const p = state.preview;
+  const available = Boolean(p) && !p.is_playlist;
+  els.btnTranscript.classList.toggle("hidden", !available);
+  els.btnTranscript.disabled = state.transcriptLoading;
+  els.btnTranscript.classList.toggle("opacity-60", state.transcriptLoading);
+  els.btnTranscript.textContent = state.transcriptLoading ? "Loading transcript..." : "Copy Transcript";
 }
 
 function setPreviewLoading(isLoading) {

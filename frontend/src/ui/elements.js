@@ -22,6 +22,7 @@ export const els = {
   previewMessage: document.getElementById("preview-message"),
   previewTitle: document.getElementById("preview-title"),
   previewMeta: document.getElementById("preview-meta"),
+  btnTranscript: document.getElementById("btn-transcript"),
   modeAudio: document.getElementById("mode-audio"),
   modeVideo: document.getElementById("mode-video"),
   qualityPanel: document.getElementById("quality-panel"),

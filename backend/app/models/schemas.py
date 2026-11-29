@@ -104,6 +104,14 @@ class PreviewRequest(BaseModel):
         return self
 
 
+class TranscriptResponse(BaseModel):
+    url: str
+    title: str
+    language: str
+    is_auto_generated: bool
+    text: str
+
+
 class VideoQualityPreviewResponse(BaseModel):
     quality: str
     height: int | None = None

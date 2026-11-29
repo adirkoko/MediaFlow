@@ -6,6 +6,7 @@ A small self-hosted web app for a closed group of users: paste a YouTube link, p
 
 - Preview before download: title, thumbnail, duration, available qualities.
 - Single videos and playlists. A playlist produces a `result.zip` and a `report.json` that lists failed items.
+- Copy a video's transcript to the clipboard in one click.
 - Live progress with ETA and speed.
 - Per-role and per-user quotas, request dedup, and login brute-force protection.
 - Admin dashboard at `/admin` for access requests, users, quotas, usage, jobs, and the audit log.

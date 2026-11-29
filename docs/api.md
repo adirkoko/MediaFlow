@@ -18,6 +18,7 @@ Disabling a user, resetting their password, or revoking their tokens increments 
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/jobs/preview` | `{url}` returns the title, thumbnail, duration, and available qualities (best-effort). |
+| POST | `/jobs/transcript` | `{url}` returns `{title, language, is_auto_generated, text}` (single videos only). Prefers human captions in the video's language, then auto-generated captions in the original language. Returns `404 NO_TRANSCRIPT` if none exist. |
 | POST | `/jobs` | `{url, mode, quality}` returns `{job_id, status, reused}`. |
 | GET | `/jobs` | The current user's recent jobs (`limit`, default 50). |
 | GET | `/jobs/{id}` | Status, progress, error, and output info. |

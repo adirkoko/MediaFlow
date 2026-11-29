@@ -20,6 +20,7 @@ from app.models.schemas import (
     JobResponse,
     PreviewRequest,
     PreviewResponse,
+    TranscriptResponse,
     VideoQualityPreviewResponse,
 )
 from app.infrastructure.jobs_store import JobRecord
@@ -27,6 +28,7 @@ from app.services.job_manager import get_job_manager
 from app.services.media_preview import MediaPreviewer
 from app.services.quota_service import QuotaService
 from app.services.rate_limiter import rate_limiter
+from app.services.transcripts import TranscriptFetcher, TranscriptUnavailable
 from app.services.usage_service import UsageService
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -198,6 +200,38 @@ async def preview_job(
             )
             for q in preview.video_qualities
         ],
+    )
+
+
+@router.post("/transcript", response_model=TranscriptResponse)
+async def get_transcript(
+    payload: PreviewRequest,
+    current_user: UserRecord = Depends(get_current_user),
+) -> TranscriptResponse:
+    try:
+        rate_limiter.check(
+            key=f"job-transcript:{current_user.id}",
+            limit=settings.job_preview_rate_limit_per_minute,
+        )
+    except HTTPException as e:
+        UsageService().record_rate_limited(current_user.id, "POST /jobs/transcript", e.detail)
+        raise
+
+    try:
+        transcript = await asyncio.to_thread(TranscriptFetcher().fetch, payload.url)
+    except TranscriptUnavailable as e:
+        raise HTTPException(
+            status_code=404, detail={"error": "NO_TRANSCRIPT", "message": str(e)}
+        )
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return TranscriptResponse(
+        url=payload.url,
+        title=transcript.title,
+        language=transcript.language,
+        is_auto_generated=transcript.is_auto_generated,
+        text=transcript.text,
     )
 
 

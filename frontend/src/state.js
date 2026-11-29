@@ -1,5 +1,7 @@
 export const state = {
   preview: null,
+  transcript: null,
+  transcriptLoading: false,
   mode: "audio",
   quality: "best",
   jobs: [],

@@ -11,6 +11,7 @@ import {
   timestampHtml,
 } from "../utils/format.js";
 import { isActiveJob, isActiveStatus, outputLabel, statusPillClass } from "./helpers.js";
+import { copyText } from "../utils/clipboard.js";
 
 export async function refreshJobs({ silent = false } = {}) {
   if (!getToken()) {
@@ -222,12 +223,7 @@ export async function copyJobStats() {
   state.selectedJob = job;
   renderSelectedJob();
 
-  const text = JSON.stringify(job, null, 2);
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text);
-  } else {
-    copyTextFallback(text);
-  }
+  await copyText(JSON.stringify(job, null, 2));
   showCopyToast("Copied");
 }
 
@@ -341,16 +337,4 @@ function filenameFromContentDisposition(res) {
 
   const asciiMatch = header.match(/filename="?([^";]+)"?/i);
   return asciiMatch ? asciiMatch[1].trim() : null;
-}
-
-function copyTextFallback(text) {
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.left = "-9999px";
-  document.body.appendChild(textarea);
-  textarea.select();
-  document.execCommand("copy");
-  textarea.remove();
 }

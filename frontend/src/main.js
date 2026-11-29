@@ -16,6 +16,7 @@ import {
 } from "./jobs/index.js";
 import {
   createJob,
+  copyTranscript,
   loadPreview,
   renderPreview,
   schedulePreview,
@@ -52,6 +53,14 @@ function bindEvents() {
     if (!button) return;
     state.quality = button.dataset.quality;
     renderPreview();
+  });
+
+  els.btnTranscript.addEventListener("click", async () => {
+    try {
+      await copyTranscript();
+    } catch (err) {
+      setMessage("preview", err.message, "error");
+    }
   });
 
   els.btnCreate.addEventListener("click", async () => {
