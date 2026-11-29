@@ -22,6 +22,8 @@ from app.models.schemas import (
     PreviewResponse,
     VideoQualityPreviewResponse,
 )
+from app.infrastructure.jobs_store import JobRecord
+from app.services.job_manager import get_job_manager
 from app.services.media_preview import MediaPreviewer
 from app.services.quota_service import QuotaService
 from app.services.rate_limiter import rate_limiter
@@ -34,15 +36,38 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _to_job_response(job: JobRecord) -> JobResponse:
+    return JobResponse(
+        job_id=job.job_id,
+        user=job.user,
+        url=job.url,
+        mode=job.mode,
+        quality=job.quality,
+        status=job.status,
+        created_at=job.created_at,
+        started_at=job.started_at,
+        finished_at=job.finished_at,
+        error_message=job.error_message,
+        error_code=job.error_code,
+        output_filename=job.output_filename,
+        output_type=job.output_type,
+        progress_percent=job.progress_percent,
+        stage=job.stage,
+        updated_at=job.updated_at,
+        eta_seconds=job.eta_seconds,
+        speed_bps=job.speed_bps,
+        playlist_total=job.playlist_total,
+        playlist_succeeded=job.playlist_succeeded,
+        playlist_failed=job.playlist_failed,
+    )
+
+
 @router.post("", response_model=CreateJobResponse)
 async def create_job(
     payload: CreateJobRequest,
     current_user: UserRecord = Depends(get_current_user),
 ) -> CreateJobResponse:
-    # Lazy import to avoid circular dependency
-    from app.main import get_manager  # noqa
-
-    manager = get_manager()
+    manager = get_job_manager()
     usage = UsageService()
     audit = AuditLogsRepository()
 
@@ -61,6 +86,23 @@ async def create_job(
             metadata={"endpoint": "POST /jobs", "detail": e.detail},
         )
         raise
+
+    # Re-submitting an in-flight request returns the existing job before any quota
+    # checks, so a user at the active-jobs limit is not rejected for a duplicate.
+    duplicate_id = manager.find_duplicate_job(
+        current_user.username, payload.url, payload.mode.value, payload.quality
+    )
+    if duplicate_id:
+        return CreateJobResponse(job_id=duplicate_id, status="queued", reused=True)
+
+    if manager.is_queue_full():
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "QUEUE_FULL",
+                "message": "The server is busy. Try again in a few minutes.",
+            },
+        )
 
     quota = QuotaService(usage=usage)
     try:
@@ -102,7 +144,7 @@ async def create_job(
             quality=payload.quality,
             estimate=estimate,
         )
-        await manager.enqueue(job_id)
+        manager.enqueue(job_id)
 
     return CreateJobResponse(job_id=job_id, status="queued", reused=reused)
 
@@ -171,38 +213,13 @@ def get_job(
     if job.user != current_user.username:
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    # Injected 'error_code' so UI can distinguish between rate-limits, auth, or network errors
-    return JobResponse(
-        job_id=job.job_id,
-        user=job.user,
-        url=job.url,
-        mode=job.mode,
-        quality=job.quality,
-        status=job.status,
-        created_at=job.created_at,
-        started_at=job.started_at,
-        finished_at=job.finished_at,
-        error_message=job.error_message,
-        error_code=job.error_code,
-        output_filename=job.output_filename,
-        output_type=job.output_type,
-        progress_percent=job.progress_percent,
-        stage=job.stage,
-        updated_at=job.updated_at,
-        eta_seconds=job.eta_seconds,
-        speed_bps=job.speed_bps,
-        playlist_total=job.playlist_total,
-        playlist_succeeded=job.playlist_succeeded,
-        playlist_failed=job.playlist_failed,
-    )
+    return _to_job_response(job)
 
 
 @router.post("/{job_id}/cancel", response_model=CancelJobResponse)
 async def cancel_job(
     job_id: str, current_user: UserRecord = Depends(get_current_user)
 ) -> CancelJobResponse:
-    from app.main import get_manager  # noqa
-
     store = JobsStore()
     job = store.get_job(job_id)
 
@@ -211,7 +228,7 @@ async def cancel_job(
     if job.user != current_user.username:
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    manager = get_manager()
+    manager = get_job_manager()
     now = _utc_now()
 
     if job.status == "queued":
@@ -322,32 +339,7 @@ def list_jobs(
 ) -> list[JobResponse]:
     store = JobsStore()
     jobs = store.list_jobs_for_user(user=current_user.username, limit=limit)
-    return [
-        JobResponse(
-            job_id=j.job_id,
-            user=j.user,
-            url=j.url,
-            mode=j.mode,
-            quality=j.quality,
-            status=j.status,
-            created_at=j.created_at,
-            started_at=j.started_at,
-            finished_at=j.finished_at,
-            error_message=j.error_message,
-            output_filename=j.output_filename,
-            output_type=j.output_type,
-            error_code=j.error_code,
-            progress_percent=j.progress_percent,
-            stage=j.stage,
-            updated_at=j.updated_at,
-            eta_seconds=j.eta_seconds,
-            speed_bps=j.speed_bps,
-            playlist_total=j.playlist_total,
-            playlist_succeeded=j.playlist_succeeded,
-            playlist_failed=j.playlist_failed,
-        )
-        for j in jobs
-    ]
+    return [_to_job_response(j) for j in jobs]
 
 
 @router.get("/{job_id}/events")

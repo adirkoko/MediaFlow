@@ -10,6 +10,7 @@ from app.infrastructure.jobs_store import JobRecord, JobsStore
 from app.infrastructure.users_repository import UserRecord, UsersRepository
 from app.models.schemas import CancelJobResponse, JobResponse
 from app.services.usage_service import UsageService
+from app.services.job_manager import get_job_manager
 
 router = APIRouter(prefix="/admin/jobs", tags=["admin-jobs"])
 
@@ -74,14 +75,12 @@ async def cancel_admin_job(
     job_id: str,
     admin_user: UserRecord = Depends(require_admin),
 ) -> CancelJobResponse:
-    from app.main import get_manager  # noqa
-
     store = JobsStore()
     job = store.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    manager = get_manager()
+    manager = get_job_manager()
     now = _utc_now()
     if job.status == "queued":
         manager.request_cancel(job_id)

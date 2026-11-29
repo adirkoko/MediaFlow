@@ -91,4 +91,20 @@ class Settings(BaseSettings):
         return value
 
 
+    def validate_for_runtime(self) -> None:
+        """Fail fast on insecure configuration outside local development."""
+        if self.env.strip().lower() in DEV_ENVS:
+            return
+        secret = (self.jwt_secret or "").strip()
+        if secret in INSECURE_JWT_SECRETS or len(secret) < MIN_JWT_SECRET_LENGTH:
+            raise RuntimeError(
+                "JWT_SECRET is missing, a placeholder, or shorter than "
+                f"{MIN_JWT_SECRET_LENGTH} characters. Generate one with: openssl rand -base64 48"
+            )
+
+
+DEV_ENVS = {"dev", "development", "local", "test"}
+INSECURE_JWT_SECRETS = {"", "CHANGE_ME", "CHANGE_ME_TO_A_LONG_RANDOM_SECRET"}
+MIN_JWT_SECRET_LENGTH = 32
+
 settings = Settings()

@@ -49,7 +49,8 @@ services:
       - ${HOST_MEDIAFLOW_DATA_ROOT:-/srv/data/mediaflow}/outputs:/var/lib/mediaflow/outputs
       - ${HOST_MEDIAFLOW_DATA_ROOT:-/srv/data/mediaflow}/secrets:/var/lib/mediaflow/secrets:ro
     ports:
-      - "${MEDIAFLOW_BACKEND_PORT:-18080}:8080"
+      # Localhost only: public traffic must go through nginx (it sets X-Forwarded-For).
+      - "${MEDIAFLOW_BACKEND_BIND:-127.0.0.1}:${MEDIAFLOW_BACKEND_PORT:-18080}:8080"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5)"]
       interval: 15s

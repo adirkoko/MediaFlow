@@ -30,24 +30,30 @@ class JobManager:
     def queue(self) -> asyncio.Queue[EnqueuedJob]:
         return self._queue
 
+    def find_duplicate_job(self, user: str, url: str, mode: str, quality: str) -> str | None:
+        """Return an active job with the same request, if one exists in the dedup window."""
+        fp = self._fingerprint(user, url, mode, quality)
+        return self._store.find_duplicate_active_job(
+            user=user, fingerprint=fp, window_minutes=settings.dedup_window_minutes
+        )
+
+    def is_queue_full(self) -> bool:
+        return self._queue.full()
+
     def create_job(
         self, user: str, url: str, mode: str, quality: str
     ) -> tuple[str, bool]:
-        # Quota check
+        # Dedup first: re-submitting an in-flight request must return the existing
+        # job even when the user is already at the active-jobs limit.
+        dup = self.find_duplicate_job(user, url, mode, quality)
+        if dup:
+            return dup, True
+
         active = self._store.count_active_jobs_for_user(user)
         if active >= settings.max_active_jobs_per_user:
             raise QuotaExceeded(
                 f"Too many active jobs (limit={settings.max_active_jobs_per_user})"
             )
-
-        fp = self._fingerprint(user, url, mode, quality)
-
-        # Dedup check
-        dup = self._store.find_duplicate_active_job(
-            user=user, fingerprint=fp, window_minutes=settings.dedup_window_minutes
-        )
-        if dup:
-            return dup, True
 
         job_id = uuid.uuid4().hex
         created_at = datetime.now(timezone.utc).isoformat()
@@ -62,12 +68,15 @@ class JobManager:
         )
 
         # Persist fingerprint immediately
-        self._store.update_status(job_id, "queued", request_fingerprint=fp)
+        self._store.update_status(
+            job_id, "queued", request_fingerprint=self._fingerprint(user, url, mode, quality)
+        )
 
         return job_id, False
 
-    async def enqueue(self, job_id: str) -> None:
-        await self._queue.put(EnqueuedJob(job_id=job_id))
+    def enqueue(self, job_id: str) -> None:
+        """Enqueue without waiting; raises asyncio.QueueFull when at capacity."""
+        self._queue.put_nowait(EnqueuedJob(job_id=job_id))
 
     def request_cancel(self, job_id: str) -> None:
         with self._cancel_lock:
@@ -103,3 +112,14 @@ class JobManager:
     def _fingerprint(self, user: str, url: str, mode: str, quality: str) -> str:
         key = f"{user}|{url.strip()}|{mode}|{quality.strip().lower()}"
         return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+_manager: JobManager | None = None
+
+
+def get_job_manager() -> JobManager:
+    """Process-wide JobManager singleton (created lazily inside the running app)."""
+    global _manager
+    if _manager is None:
+        _manager = JobManager()
+    return _manager

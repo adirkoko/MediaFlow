@@ -50,7 +50,13 @@ class SecurityRepository:
         ip_hash: str | None = None,
     ) -> int:
         cutoff = (_utc_now() - timedelta(minutes=max(1, since_minutes))).isoformat()
-        clauses = ["success = 0", "created_at >= ?"]
+        # Rejections while already blocked are logged for auditing but must not
+        # count as new failures, otherwise a block never expires while someone retries.
+        clauses = [
+            "success = 0",
+            "COALESCE(failure_reason, '') != 'login_blocked'",
+            "created_at >= ?",
+        ]
         args: list[Any] = [cutoff]
         if username:
             clauses.append("lower(username) = ?")

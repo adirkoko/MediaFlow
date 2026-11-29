@@ -44,4 +44,6 @@ RUN mkdir -p outputs
 # ------------------------------------------------------------
 EXPOSE 8080
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
+# Trust X-Forwarded-For from the nginx frontend so per-IP protections see the real client.
+# The backend port is bound to localhost in docker-compose, so only nginx can reach it.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips=*"]

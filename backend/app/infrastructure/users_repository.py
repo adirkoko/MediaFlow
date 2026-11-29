@@ -240,6 +240,9 @@ class UsersRepository:
         args.append(str(user_id))
 
         with get_conn() as conn:
+            previous = conn.execute(
+                "SELECT username FROM users WHERE id = ?", (str(user_id),)
+            ).fetchone()
             conn.execute(
                 f"""
                 UPDATE users
@@ -248,6 +251,15 @@ class UsersRepository:
                 """,
                 tuple(args),
             )
+            # Jobs are owned by username, so a rename must carry them over. Otherwise
+            # the user loses their jobs and a new account with the old name gets them.
+            if "username" in fields and previous is not None:
+                new_username = normalize_username(str(fields["username"] or ""))
+                if new_username != previous["username"]:
+                    conn.execute(
+                        "UPDATE jobs SET user = ? WHERE user = ?",
+                        (new_username, previous["username"]),
+                    )
             conn.commit()
 
         return self.get_user_by_id(user_id)
