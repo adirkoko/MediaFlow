@@ -26,6 +26,7 @@ import { state } from "./state.js";
 import { els } from "./ui/elements.js";
 import { friendlyMessage } from "./ui/friendly.js";
 import { clearMessage, setMessage } from "./ui/messages.js";
+import { initBackground } from "./ui/background.js";
 import { initSelects } from "./ui/select.js";
 
 /** Run an action; show any error, in plain words, in the given message slot. */
@@ -155,6 +156,7 @@ function bindTray() {
 }
 
 function init() {
+  initBackground();
   initSelects();
   bindAuth();
   bindHeader();

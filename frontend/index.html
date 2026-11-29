@@ -44,6 +44,23 @@
     <script src="/runtime-config.js"></script>
   </head>
   <body class="app-bg min-h-screen text-slate-900">
+    <!-- Decorative background: two film strips drifting slowly. Purely visual. -->
+    <div class="bg-deco" aria-hidden="true">
+      <svg width="0" height="0" class="absolute">
+        <defs>
+          <linearGradient id="film-tint-a" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#10b981" />
+            <stop offset="1" stop-color="#3b82f6" />
+          </linearGradient>
+          <linearGradient id="film-tint-b" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#3b82f6" />
+            <stop offset="1" stop-color="#2dd4bf" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div class="film film-1"><svg width="100%" height="120"><g class="film-roll"><rect width="8000" height="120" /></g></svg></div>
+      <div class="film film-2"><svg width="100%" height="120"><g class="film-roll"><rect width="8000" height="120" /></g></svg></div>
+    </div>
     <div id="user-app">
       <!-- Signed out -->
       <main id="login-view" class="hidden min-h-screen place-items-center px-4 py-10">
@@ -96,7 +113,7 @@
           </div>
         </header>
 
-        <main id="home-view" class="mx-auto grid max-w-xl grid-cols-1 gap-3 px-4 pb-16 pt-10 sm:pt-16">
+        <main id="home-view" class="mx-auto grid min-h-[calc(100vh-5.5rem)] max-w-xl grid-cols-1 content-center gap-3 px-4 pb-[30vh] pt-8">
           <div class="mb-3 text-center">
             <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">Download from YouTube</h1>
             <p class="mt-1.5 text-sm text-slate-500">Paste a link to get the audio or video.</p>
