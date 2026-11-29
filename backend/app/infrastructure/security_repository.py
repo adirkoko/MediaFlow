@@ -72,19 +72,27 @@ class SecurityRepository:
             ).fetchone()
             return int(row["c"])
 
-    def list_login_attempts(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_login_attempts(self, limit: int = 100, offset: int = 0, failed_only: bool = False) -> list[dict[str, Any]]:
+        where = "WHERE success = 0" if failed_only else ""
         with get_conn() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT id, username, user_id, ip_hash, user_agent,
                        success, failure_reason, created_at
                 FROM login_attempts
+                {where}
                 ORDER BY created_at DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (max(1, min(int(limit), 500)),),
+                (max(1, min(int(limit), 500)), max(0, int(offset))),
             ).fetchall()
             return [dict(row) for row in rows]
+
+    def count_login_attempts(self, failed_only: bool = False) -> int:
+        where = "WHERE success = 0" if failed_only else ""
+        with get_conn() as conn:
+            row = conn.execute(f"SELECT COUNT(*) AS c FROM login_attempts {where}").fetchone()
+            return int(row["c"])
 
     def blocked_logins(self, window_minutes: int, threshold: int) -> list[dict[str, Any]]:
         cutoff = (_utc_now() - timedelta(minutes=max(1, window_minutes))).isoformat()

@@ -41,16 +41,25 @@ class AuditLogsRepository:
             )
             conn.commit()
 
-    def list_events(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list_events(self, limit: int = 100, offset: int = 0, admins_only: bool = False) -> list[dict[str, Any]]:
+        """Newest first. admins_only hides automatic 'system' events (rate limits, quota blocks)."""
+        where = "WHERE actor_user_id != 'system'" if admins_only else ""
         with get_conn() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT id, actor_user_id, action, target_type, target_id,
                        metadata_json, created_at
                 FROM audit_logs
+                {where}
                 ORDER BY created_at DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (max(1, min(int(limit), 500)),),
+                (max(1, min(int(limit), 500)), max(0, int(offset))),
             ).fetchall()
             return [dict(row) for row in rows]
+
+    def count_events(self, admins_only: bool = False) -> int:
+        where = "WHERE actor_user_id != 'system'" if admins_only else ""
+        with get_conn() as conn:
+            row = conn.execute(f"SELECT COUNT(*) AS c FROM audit_logs {where}").fetchone()
+            return int(row["c"])

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from app.core.exceptions import AllPlaylistItemsFailed, JobCanceled
 
 
@@ -16,6 +18,14 @@ PERMANENT_ERROR_CODES = frozenset(
         "VIDEO_UNAVAILABLE",
     }
 )
+
+
+_ANSI_RE = re.compile(r"\[[0-9;]*[A-Za-z]")
+
+
+def clean_error_message(exc: Exception | str) -> str:
+    """Error text without terminal color codes (yt-dlp colors its ERROR prefix)."""
+    return _ANSI_RE.sub("", str(exc)).strip()
 
 
 def classify_error(exc: Exception) -> str:

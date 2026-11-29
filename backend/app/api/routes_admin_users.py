@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, status as http_status
+from fastapi import APIRouter, Depends, Query, Response, status as http_status
 
 from app.core.deps import require_admin
 from app.infrastructure.users_repository import UserRecord
@@ -42,9 +42,15 @@ def list_admin_users(
     include_deleted: bool = False,
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    response: Response = None,
     admin_user: UserRecord = Depends(require_admin),
 ) -> list[AdminUserResponse]:
-    users = _service().list_users(
+    service = _service()
+    if response is not None:
+        response.headers["X-Total-Count"] = str(
+            service.count_users(status=status, role=role, search=search, include_deleted=include_deleted)
+        )
+    users = service.list_users(
         status=status,
         role=role,
         search=search,

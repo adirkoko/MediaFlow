@@ -1,6 +1,6 @@
-import { api } from "../api/client.js";
+import { api, apiPage } from "../api/client.js";
 
-function withQuery(path, params = {}) {
+export function withQuery(path, params = {}) {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value === undefined || value === null || value === "") return;
@@ -15,6 +15,11 @@ function jsonOptions(method, body) {
     method,
     body: JSON.stringify(body),
   };
+}
+
+/** One page of an admin list: { data, total, page, pageSize, pages }. */
+export function adminPage(path, params, page, pageSize = 25) {
+  return apiPage(withQuery(path, params), { page, pageSize });
 }
 
 export const adminApi = {

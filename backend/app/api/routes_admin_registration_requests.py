@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.core.deps import require_admin
 from app.infrastructure.users_repository import UserRecord
@@ -40,10 +40,14 @@ def list_registration_requests(
     status: str | None = "pending",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    response: Response = None,
     admin_user: UserRecord = Depends(require_admin),
 ) -> list[AdminRegistrationRequestResponse]:
     _ = admin_user
-    requests = RegistrationRequestsService().list_requests(
+    service = RegistrationRequestsService()
+    if response is not None:
+        response.headers["X-Total-Count"] = str(service.count_requests(status=status))
+    requests = service.list_requests(
         status=status,
         limit=limit,
         offset=offset,

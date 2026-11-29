@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.core.deps import require_admin
 from app.infrastructure.audit_logs_repository import AuditLogsRepository
@@ -51,10 +51,14 @@ def list_admin_jobs(
     status: str | None = None,
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    response: Response = None,
     admin_user: UserRecord = Depends(require_admin),
 ) -> list[JobResponse]:
     _ = admin_user
-    jobs = JobsStore().list_jobs_admin(user=user, status=status, limit=limit, offset=offset)
+    store = JobsStore()
+    if response is not None:
+        response.headers["X-Total-Count"] = str(store.count_jobs_admin(user=user, status=status))
+    jobs = store.list_jobs_admin(user=user, status=status, limit=limit, offset=offset)
     return [_job_response(job) for job in jobs]
 
 

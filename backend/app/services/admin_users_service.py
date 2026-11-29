@@ -27,6 +27,17 @@ class AdminUsersService:
         self._users = users or UsersRepository()
         self._audit_logs = audit_logs or AuditLogsRepository()
 
+    def count_users(
+        self,
+        status: str | None = None,
+        role: str | None = None,
+        search: str | None = None,
+        include_deleted: bool = False,
+    ) -> int:
+        self._validate_optional_role(role)
+        self._validate_optional_status(status)
+        return self._users.count_users(status=status, role=role, search=search, include_deleted=include_deleted)
+
     def list_users(
         self,
         status: str | None = None,

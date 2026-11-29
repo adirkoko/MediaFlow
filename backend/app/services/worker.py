@@ -9,7 +9,7 @@ from app.infrastructure.jobs_store import JobsStore
 from app.infrastructure.users_repository import UsersRepository
 from app.services.backoff import BackoffConfig, run_with_backoff
 from app.services.cookies import prepare_job_cookies
-from app.services.error_codes import classify_error, is_retryable_error
+from app.services.error_codes import classify_error, clean_error_message, is_retryable_error
 from app.services.job_logging import JobLogger
 from app.services.job_manager import JobManager
 from app.services.youtube_processor import YouTubeProcessor
@@ -260,7 +260,7 @@ class Worker:
                     job_id,
                     "failed",
                     finished_at=_utc_now(),
-                    error_message=str(e),
+                    error_message=clean_error_message(e),
                     error_code=error_code,
                     playlist_total=p_total,
                     playlist_succeeded=p_succeeded,

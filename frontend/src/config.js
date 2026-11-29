@@ -7,7 +7,3 @@ function resolveApiBase() {
   }
   return "/api";
 }
-
-export function updateApiBadge(el) {
-  if (el) el.textContent = API_BASE.replace(/^https?:\/\//, "");
-}

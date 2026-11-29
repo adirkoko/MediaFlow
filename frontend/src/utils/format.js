@@ -26,9 +26,6 @@ export function formatEta(seconds) {
   return `${r}s`;
 }
 
-export function formatBps(bps) {
-  return `${formatBytes(bps)}/s`;
-}
 
 export function formatBytes(bytes) {
   if (typeof bytes !== "number" || bytes <= 0) return "--";
@@ -49,12 +46,6 @@ export function timestampHtml(value) {
   return `<span class="timestamp"><span>${parts.date}</span><span>${parts.time}</span></span>`;
 }
 
-export function renderFactValue(value) {
-  if (!value) return "--";
-  const text = String(value);
-  if (text.startsWith('<span class="timestamp">')) return text;
-  return escapeHtml(text);
-}
 
 function dateTimeParts(value) {
   const date = new Date(value);
@@ -80,10 +71,17 @@ export function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
-export function hostFromUrl(url) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return null;
-  }
+
+export function timeAgo(value) {
+  const date = new Date(value);
+  const seconds = Math.round((Date.now() - date.getTime()) / 1000);
+  if (Number.isNaN(seconds)) return "";
+  if (seconds < 45) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days} d ago`;
+  return date.toLocaleDateString();
 }

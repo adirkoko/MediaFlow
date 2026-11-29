@@ -2,6 +2,8 @@
 
 Every endpoint except `/health`, `/auth/login`, and `/auth/register-request` needs `Authorization: Bearer <token>`. Run the backend and open `/docs` for interactive schemas. Behind nginx, every path is prefixed with `/api`.
 
+List endpoints (`/jobs`, `/admin/users`, `/admin/jobs`, `/admin/registration-requests`, `/admin/security/login-attempts`, `/admin/security/audit-logs`) take `limit` and `offset` and return the total in the `X-Total-Count` header, so clients load one page at a time.
+
 Errors return `{"detail": ...}`. `detail` is either a string or an object with `error` and `message` fields.
 
 ## Auth

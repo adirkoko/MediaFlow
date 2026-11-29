@@ -1,217 +1,264 @@
+// Link input, preview loading and the format options shown on the media card.
+
 import { api } from "./api/client.js";
-import { refreshJobs, selectJob } from "./jobs/index.js";
+import { detachCurrentJob, renderCard, setCurrentJob } from "./card.js";
+import { refreshJobs, renderTray } from "./downloads.js";
+import { addSessionJob, saveJobMeta } from "./jobs/helpers.js";
 import { getToken } from "./session.js";
 import { FALLBACK_VIDEO_QUALITIES, state } from "./state.js";
 import { els } from "./ui/elements.js";
+import { friendlyMessage } from "./ui/friendly.js";
 import { clearMessage, setMessage, showCopyToast } from "./ui/messages.js";
 import { copyText } from "./utils/clipboard.js";
-import { formatBytes, formatDuration, hostFromUrl } from "./utils/format.js";
+import { formatBytes } from "./utils/format.js";
 
-export function schedulePreview() {
+const QUALITY_ORDER = ["144p", "240p", "360p", "480p", "720p", "1080p", "1440p", "2160p"];
+
+// ---------- Link input ----------
+
+export function onUrlInput() {
   window.clearTimeout(state.previewTimer);
+  renderUrlControls();
   const url = els.jobUrl.value.trim();
   if (url.length < 5) {
-    state.preview = null;
-    renderPreview();
+    resetCard();
     return;
   }
-  state.previewTimer = window.setTimeout(() => loadPreview(), 750);
+  state.previewTimer = window.setTimeout(loadPreview, 600);
 }
 
-export async function loadPreview() {
-  const url = els.jobUrl.value.trim();
-  if (!url) return;
-  if (!getToken()) {
-    setMessage("preview", "Login required before preview.", "error");
-    return;
+/** The input was filled by code (resume, retry): sync controls, no new preview. */
+export function onUrlSet() {
+  renderUrlControls();
+  if (state.preview && state.preview.url !== els.jobUrl.value.trim()) {
+    state.preview = null;
+    state.transcript = null;
   }
+}
+
+export function previewNow() {
+  window.clearTimeout(state.previewTimer);
+  if (els.jobUrl.value.trim().length >= 5) loadPreview();
+}
+
+export async function pasteFromClipboard() {
+  try {
+    const text = (await navigator.clipboard.readText()).trim();
+    if (!text) return;
+    els.jobUrl.value = text;
+    renderUrlControls();
+    previewNow();
+  } catch {
+    els.jobUrl.focus();
+    setMessage("preview", "Your browser didn't allow pasting from here. Click the box and press Ctrl+V (or Cmd+V).", "info");
+  }
+}
+
+export function clearLink() {
+  els.jobUrl.value = "";
+  resetCard();
+  renderUrlControls();
+  els.jobUrl.focus();
+}
+
+export function renderUrlControls() {
+  const hasText = els.jobUrl.value.length > 0;
+  els.btnClearUrl.classList.toggle("hidden", !hasText);
+  els.btnPaste.classList.toggle("hidden", hasText || !navigator.clipboard?.readText);
+}
+
+function resetCard() {
+  state.previewRequestId += 1;
+  state.preview = null;
+  state.transcript = null;
+  detachCurrentJob();
+  clearMessage("preview");
+  els.previewLoading.classList.add("hidden");
+  renderCard();
+  renderTray();
+}
+
+async function loadPreview({ force = false } = {}) {
+  const url = els.jobUrl.value.trim();
+  if (!url || !getToken()) return;
+  if (!force && state.preview?.url === url && !state.currentJobId) return;
+  if (!force && state.currentJob?.url === url) return;
 
   const requestId = ++state.previewRequestId;
+  detachCurrentJob();
   clearMessage("preview");
   state.preview = null;
   state.transcript = null;
-  setPreviewLoading(true);
-  renderPreview();
+  renderCard();
+  renderTray();
+  els.previewLoading.classList.remove("hidden");
 
   try {
-    const preview = await api("/jobs/preview", {
-      method: "POST",
-      body: JSON.stringify({ url }),
-    });
+    const preview = await api("/jobs/preview", { method: "POST", body: JSON.stringify({ url }) });
     if (requestId !== state.previewRequestId) return;
     state.preview = preview;
     state.mode = "audio";
     state.quality = "best";
-    renderPreview();
-    setMessage("preview", "Preview loaded.", "success");
+    renderCard();
   } catch (err) {
-    if (requestId === state.previewRequestId) {
-      setMessage("preview", err.message, "error");
-    }
+    if (requestId === state.previewRequestId) setMessage("preview", friendlyMessage(err, "We couldn't open that link. Check it and try again."), "error");
   } finally {
-    if (requestId === state.previewRequestId) setPreviewLoading(false);
+    if (requestId === state.previewRequestId) els.previewLoading.classList.add("hidden");
   }
 }
 
-export function renderPreview() {
-  const hasPreview = Boolean(state.preview);
-  els.previewEmpty.classList.toggle(
-    "hidden",
-    hasPreview || !els.previewLoading.classList.contains("hidden"),
-  );
-  els.previewCard.classList.toggle("hidden", !hasPreview);
-  els.btnCreate.disabled = !hasPreview;
-  els.btnCreate.classList.toggle("opacity-60", !hasPreview);
-  els.btnCreate.classList.toggle("cursor-not-allowed", !hasPreview);
-  els.createResult.textContent = "";
+/** From a finished download back to the format choice for the same link. */
+export async function anotherFormat() {
+  const url = state.currentJob?.url || els.jobUrl.value.trim();
+  detachCurrentJob();
+  renderTray();
+  if (state.preview?.url === url) {
+    renderCard();
+    return;
+  }
+  if (url) {
+    els.jobUrl.value = url;
+    renderUrlControls();
+    await loadPreview({ force: true });
+  }
+}
 
-  if (!hasPreview) return;
+// ---------- Format options ----------
 
+export function renderOptions() {
   const p = state.preview;
-  const thumb = p.thumbnail || "";
-  els.previewThumb.src = thumb;
-  els.previewThumb.classList.toggle("hidden", !thumb);
-  els.previewKind.textContent = p.is_playlist ? "playlist" : "video";
-  els.previewDuration.textContent = p.is_playlist
-    ? `${p.playlist_count || 0} items`
-    : formatDuration(p.duration_seconds);
-  els.previewTitle.textContent = p.title || "Untitled";
-  els.previewMeta.textContent = [
-    p.uploader,
-    p.webpage_url ? hostFromUrl(p.webpage_url) : null,
-  ]
-    .filter(Boolean)
-    .join(" / ");
+  if (!p) return;
+  const isVideo = state.mode === "video";
 
-  renderTranscriptButton();
-  els.modeAudio.classList.toggle("active", state.mode === "audio");
-  els.modeVideo.classList.toggle("active", state.mode === "video");
-  renderQualityOptions();
-  renderEstimatedSize();
+  for (const [button, active] of [
+    [els.modeAudio, !isVideo],
+    [els.modeVideo, isVideo],
+  ]) {
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-checked", String(active));
+  }
+
+  els.qualityWrap.classList.toggle("hidden", !isVideo);
+  if (isVideo) renderQualitySelect();
+
+  els.btnCreate.textContent = p.is_playlist
+    ? `Download playlist as ZIP`
+    : isVideo
+      ? "Download video"
+      : "Download MP3";
+
+  const audioSize = !isVideo && p.audio_filesize_bytes ? `About ${formatBytes(p.audio_filesize_bytes)}` : "";
+  const playlistNote = p.is_playlist ? `${p.playlist_count || "All"} items, packed into one ZIP file` : "";
+  els.optionsNote.textContent = playlistNote || audioSize;
+  els.optionsNote.classList.toggle("hidden", !els.optionsNote.textContent);
 }
 
 export function setMode(mode) {
   state.mode = mode;
   if (mode === "audio") state.quality = "best";
-  renderPreview();
+  renderOptions();
 }
 
+export function setQuality(quality) {
+  state.quality = quality;
+  renderOptions();
+}
+
+function availableQualities() {
+  const fromPreview = state.preview?.video_qualities || [];
+  return fromPreview.length > 0 ? fromPreview : FALLBACK_VIDEO_QUALITIES;
+}
+
+function overLimit(quality) {
+  const max = state.limits?.max_video_quality;
+  if (!max || max === "best" || quality === "best") return false;
+  return QUALITY_ORDER.indexOf(quality) > QUALITY_ORDER.indexOf(max);
+}
+
+function renderQualitySelect() {
+  const qualities = availableQualities();
+  const allowed = qualities.filter((q) => !overLimit(q.quality));
+  if (!allowed.some((q) => q.quality === state.quality)) state.quality = allowed[0]?.quality || "best";
+
+  els.qualitySelect.replaceChildren(
+    ...qualities.map((q) => {
+      const option = document.createElement("option");
+      option.value = q.quality;
+      const name = q.quality === "best" ? `Best available${q.height ? ` (${q.height}p)` : ""}` : q.quality;
+      const size = q.filesize_bytes ? `  ·  ${formatBytes(q.filesize_bytes)}` : "";
+      option.textContent = overLimit(q.quality) ? `${name}  ·  not in your plan` : `${name}${size}`;
+      option.disabled = overLimit(q.quality);
+      option.selected = q.quality === state.quality;
+      return option;
+    }),
+  );
+}
+
+// ---------- Actions ----------
+
 export async function createJob() {
-  if (!state.preview) return;
-  const payload = {
-    url: state.preview.url,
-    mode: state.mode,
-    quality: state.mode === "audio" ? "best" : state.quality || "best",
-  };
+  const p = state.preview;
+  if (!p) return;
   clearMessage("preview");
-  const data = await api("/jobs", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-  els.createResult.textContent = data.reused ? "Existing job selected" : "Job queued";
-  await refreshJobs({ silent: true });
-  await selectJob(data.job_id, { silent: true });
-  setMessage("preview", data.reused ? "Existing job selected." : "Job queued.", "success");
+  els.btnCreate.disabled = true;
+  try {
+    const data = await api("/jobs", {
+      method: "POST",
+      body: JSON.stringify({
+        url: p.url,
+        mode: state.mode,
+        quality: state.mode === "audio" ? "best" : state.quality || "best",
+      }),
+    });
+    saveJobMeta(data.job_id, {
+      title: p.title,
+      thumbnail: p.thumbnail,
+      uploader: p.uploader,
+      is_playlist: Boolean(p.is_playlist),
+      url: p.url,
+    });
+    addSessionJob(data.job_id);
+    await setCurrentJob(data.job_id, {
+      notice: data.reused ? "This download was already running, so you're seeing that one." : "",
+    });
+    refreshJobs().catch(() => {});
+  } finally {
+    els.btnCreate.disabled = false;
+  }
 }
 
 export async function copyTranscript() {
-  const p = state.preview;
-  if (!p || p.is_playlist || state.transcriptLoading) return;
-  clearMessage("preview");
+  const url = state.currentJob?.url || state.preview?.url;
+  if (url) await copyTranscriptFor(url, { onCard: true });
+}
 
-  if (state.transcript?.url !== p.url) {
+/** Fetch (once) and copy the transcript for a YouTube link. */
+export async function copyTranscriptFor(url, { onCard = false } = {}) {
+  if (!url || state.transcriptLoading) return;
+
+  if (state.transcript?.url !== url) {
     state.transcriptLoading = true;
-    renderTranscriptButton();
+    if (onCard) renderCard();
+    else showCopyToast("Getting the transcript...");
     try {
-      state.transcript = await api("/jobs/transcript", {
-        method: "POST",
-        body: JSON.stringify({ url: p.url }),
-      });
+      state.transcript = await api("/jobs/transcript", { method: "POST", body: JSON.stringify({ url }) });
     } finally {
       state.transcriptLoading = false;
-      renderTranscriptButton();
+      if (onCard) renderCard();
     }
-    if (state.preview?.url !== p.url) return;
   }
 
-  const t = state.transcript;
   try {
-    await copyText(t.text);
+    await copyText(state.transcript.text);
   } catch {
     // Some browsers refuse clipboard writes after a slow request; the transcript
     // is cached, so a second click copies it immediately.
-    setMessage("preview", "Transcript is ready. Click Copy Transcript again to copy it.", "info");
+    const msg = "The transcript is ready. Click Copy transcript again to copy it.";
+    if (onCard) setMessage("card", msg, "info");
+    else showCopyToast(msg);
     return;
   }
-  const kind = t.is_auto_generated ? "auto-generated" : "captions";
+  const t = state.transcript;
   const words = t.text.split(/\s+/).filter(Boolean).length;
-  showCopyToast("Transcript copied");
-  setMessage("preview", `Transcript copied (${t.language}, ${kind}, ${words} words).`, "success");
-}
-
-function renderTranscriptButton() {
-  const p = state.preview;
-  const available = Boolean(p) && !p.is_playlist;
-  els.btnTranscript.classList.toggle("hidden", !available);
-  els.btnTranscript.disabled = state.transcriptLoading;
-  els.btnTranscript.classList.toggle("opacity-60", state.transcriptLoading);
-  els.btnTranscript.textContent = state.transcriptLoading ? "Loading transcript..." : "Copy Transcript";
-}
-
-function setPreviewLoading(isLoading) {
-  els.previewLoading.classList.toggle("hidden", !isLoading);
-}
-
-function renderQualityOptions() {
-  const isVideo = state.mode === "video";
-  els.qualityPanel.classList.toggle("hidden", !isVideo);
-  els.qualityOptions.innerHTML = "";
-  if (!isVideo) {
-    state.quality = "best";
-    return;
-  }
-
-  const qualities = videoQualities();
-  if (!qualities.some((q) => q.quality === state.quality)) {
-    state.quality = qualities[0]?.quality || "best";
-  }
-
-  els.qualityNote.textContent = state.preview?.video_qualities?.length
-    ? "Available now"
-    : "Per item";
-
-  for (const q of qualities) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `quality-btn px-3 py-2 text-sm font-semibold ${
-      q.quality === state.quality ? "active" : ""
-    }`;
-    button.dataset.quality = q.quality;
-    const size = q.filesize_bytes ? ` / ${formatBytes(q.filesize_bytes)}` : "";
-    button.textContent = `${q.quality}${size}`;
-    els.qualityOptions.appendChild(button);
-  }
-}
-
-function videoQualities() {
-  const fromPreview = state.preview?.video_qualities || [];
-  if (fromPreview.length > 0) return fromPreview;
-  return FALLBACK_VIDEO_QUALITIES;
-}
-
-function renderEstimatedSize() {
-  if (!state.preview) {
-    els.previewSize.textContent = "--";
-    return;
-  }
-  if (state.mode === "audio") {
-    els.previewSize.textContent = state.preview.audio_filesize_bytes
-      ? `Audio ${formatBytes(state.preview.audio_filesize_bytes)}`
-      : "Audio size unknown";
-    return;
-  }
-  const selected = videoQualities().find((q) => q.quality === state.quality);
-  els.previewSize.textContent = selected?.filesize_bytes
-    ? `Video ${formatBytes(selected.filesize_bytes)}`
-    : "Video size unknown";
+  showCopyToast(`Transcript copied · ${words.toLocaleString()} words${t.is_auto_generated ? " (auto-generated)" : ""}`);
 }

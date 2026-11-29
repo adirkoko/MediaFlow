@@ -128,22 +128,27 @@ class RegistrationRequestsRepository:
             ).fetchone()
             return _row_to_request(row)
 
+    def _status_filter(self, status: str | None) -> tuple[str, list[object]]:
+        if status and status != "all":
+            clean_status = status.strip().lower()
+            if clean_status not in ALLOWED_REGISTRATION_STATUSES:
+                raise ValueError("Unsupported registration request status")
+            return "WHERE status = ?", [clean_status]
+        return "", []
+
+    def count_requests(self, status: str | None = None) -> int:
+        where, args = self._status_filter(status)
+        with get_conn() as conn:
+            row = conn.execute(f"SELECT COUNT(*) AS c FROM registration_requests {where}", tuple(args)).fetchone()
+            return int(row["c"])
+
     def list_requests(
         self,
         status: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[RegistrationRequestRecord]:
-        clauses: list[str] = []
-        args: list[object] = []
-        if status and status != "all":
-            clean_status = status.strip().lower()
-            if clean_status not in ALLOWED_REGISTRATION_STATUSES:
-                raise ValueError("Unsupported registration request status")
-            clauses.append("status = ?")
-            args.append(clean_status)
-
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        where, args = self._status_filter(status)
         safe_limit = max(1, min(int(limit), 500))
         safe_offset = max(0, int(offset))
         args.extend([safe_limit, safe_offset])

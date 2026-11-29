@@ -43,171 +43,192 @@
     />
     <script src="/runtime-config.js"></script>
   </head>
-  <body class="min-h-screen bg-[radial-gradient(circle_at_top,_#ffffff,_#e2e8f0_46%,_#e9eff7_72%,_#f8fafc_100%)] text-slate-900">
-    <main id="user-app" class="mx-auto grid min-h-screen max-w-7xl content-start gap-5 px-4 py-4 sm:px-6 lg:px-8 lg:py-7">
-      <header class="panel grid gap-4 p-4 md:grid-cols-[1fr_auto] md:items-center">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-3">
-            <h1 class="text-3xl font-semibold tracking-normal sm:text-4xl">MediaFlow</h1>
-            <span id="api-base-label" class="rounded-full bg-slate-900 px-3 py-1 text-xs text-white">/api</span>
-            <span id="token-pill" class="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">Signed out</span>
+  <body class="app-bg min-h-screen text-slate-900">
+    <div id="user-app">
+      <!-- Signed out -->
+      <main id="login-view" class="hidden min-h-screen place-items-center px-4 py-10">
+        <div class="w-full max-w-sm">
+          <div class="mb-6 flex items-center justify-center gap-2.5">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="text-2xl font-semibold tracking-tight">MediaFlow</span>
           </div>
+          <form id="login-form" class="panel grid gap-3 p-6" novalidate>
+            <h1 class="text-lg font-semibold">Sign in</h1>
+            <input id="username" class="field" placeholder="Username" autocomplete="username" autocapitalize="none" spellcheck="false" />
+            <input id="password" type="password" class="field" placeholder="Password" autocomplete="current-password" />
+            <div id="auth-message" class="hidden text-sm"></div>
+            <button id="btn-login" type="submit" class="btn-primary h-11 text-sm font-semibold">Sign in</button>
+          </form>
+          <p class="mt-4 text-center text-sm text-slate-500">
+            No account?
+            <button id="btn-request-access" type="button" class="link">Request access</button>
+          </p>
         </div>
+      </main>
 
-        <div class="grid gap-2 sm:grid-cols-[minmax(0,150px)_minmax(0,150px)_auto_auto_auto_auto]">
-          <input
-            id="username"
-            class="h-10 rounded-lg border border-slate-200 bg-white/85 px-3 text-sm outline-none focus:border-emerald-400"
-            placeholder="Username"
-            autocomplete="username"
-          />
-          <input
-            id="password"
-            type="password"
-            class="h-10 rounded-lg border border-slate-200 bg-white/85 px-3 text-sm outline-none focus:border-emerald-400"
-            placeholder="Password"
-            autocomplete="current-password"
-          />
-          <button id="btn-login" class="btn-primary h-10 px-4 text-sm font-medium">Login</button>
-          <button id="btn-logout" class="btn h-10 px-4 text-sm font-medium">Logout</button>
-          <a id="admin-link" href="/admin" class="btn h-10 px-4 text-center text-sm font-medium">Admin</a>
-          <button id="btn-request-access" class="btn h-10 px-4 text-sm font-medium" type="button">Request access</button>
-          <div id="auth-message" class="hidden text-sm sm:col-span-6"></div>
-        </div>
-      </header>
-
-      <section class="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.85fr)]">
-        <div class="grid gap-5">
-          <section class="panel p-4 sm:p-5">
-            <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-              <label class="grid gap-2 text-sm font-medium text-slate-700">
-                <span>Link</span>
-                <input
-                  id="job-url"
-                  class="h-12 rounded-lg border border-slate-200 bg-white/90 px-4 text-base text-slate-900 outline-none focus:border-emerald-400"
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  inputmode="url"
-                />
-              </label>
-              <button id="btn-preview" class="btn h-12 px-5 text-sm font-semibold">Preview</button>
+      <!-- Signed in -->
+      <div id="app-view" class="hidden">
+        <header id="app-header" class="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 pt-5 sm:pt-8">
+          <a href="/" data-nav class="flex items-center gap-2" aria-label="MediaFlow home">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="text-lg font-semibold tracking-tight">MediaFlow</span>
+          </a>
+          <div class="flex items-center gap-1.5">
+            <span id="limit-hint" class="hidden"></span>
+            <a id="btn-history" href="/history" data-nav class="ghost-btn">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+              <span>History</span>
+              <span id="history-dot" class="hidden h-1.5 w-1.5 rounded-full bg-blue-500" title="A download is running"></span>
+            </a>
+            <div class="relative">
+              <button id="btn-user-menu" type="button" class="ghost-btn" aria-haspopup="menu" aria-expanded="false">
+                <span id="user-avatar" class="avatar">?</span>
+                <span id="user-name" class="hidden sm:inline">-</span>
+                <svg class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z"/></svg>
+              </button>
+              <div id="user-menu" class="menu hidden" role="menu">
+                <button id="btn-usage" type="button" class="menu-item" role="menuitem">Usage &amp; limits</button>
+                <a id="admin-link" href="/admin" class="menu-item hidden" role="menuitem">Admin panel</a>
+                <div class="my-1 border-t border-slate-100"></div>
+                <button id="btn-logout" type="button" class="menu-item" role="menuitem">Sign out</button>
+              </div>
             </div>
+          </div>
+        </header>
 
-            <div id="preview-loading" class="mt-4 hidden soft p-4">
-              <div class="flex items-center gap-3 text-sm text-slate-600">
-                <span class="busy-dot h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
-                <span>Loading preview</span>
+        <main id="home-view" class="mx-auto grid max-w-xl grid-cols-1 gap-3 px-4 pb-16 pt-10 sm:pt-16">
+          <div class="mb-3 text-center">
+            <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">Download from YouTube</h1>
+            <p class="mt-1.5 text-sm text-slate-500">Paste a link to get the audio or video.</p>
+          </div>
+
+          <form id="url-form" class="url-box" autocomplete="off">
+            <svg class="h-5 w-5 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+            <input id="job-url" class="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-slate-400" placeholder="https://youtube.com/watch?v=..." inputmode="url" aria-label="YouTube link" />
+            <button id="btn-clear-url" type="button" class="icon-btn hidden" aria-label="Clear link">
+              <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.3 5.3a1 1 0 0 0-1.4 1.4L8.6 10l-3.7 3.3a1 1 0 1 0 1.4 1.4L10 11.4l3.3 3.3a1 1 0 0 0 1.4-1.4L11.4 10l3.3-3.3a1 1 0 0 0-1.4-1.4L10 8.6 6.3 5.3Z"/></svg>
+            </button>
+            <button id="btn-paste" type="button" class="btn hidden h-9 px-3 text-sm font-medium">Paste</button>
+          </form>
+
+          <div id="preview-message" class="hidden text-sm"></div>
+
+          <!-- Loading skeleton -->
+          <div id="preview-loading" class="panel hidden overflow-hidden p-4" aria-live="polite" aria-label="Loading preview">
+            <div class="flex gap-4">
+              <div class="skeleton aspect-video w-28 shrink-0 rounded-lg sm:w-36"></div>
+              <div class="grid flex-1 content-start gap-2 pt-1">
+                <div class="skeleton h-4 w-4/5 rounded"></div>
+                <div class="skeleton h-4 w-3/5 rounded"></div>
+                <div class="skeleton mt-2 h-3 w-2/5 rounded"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- The media card: one item, from choosing a format to saving the file -->
+          <article id="media-card" class="panel hidden overflow-hidden">
+            <div class="flex gap-4 p-4">
+              <img id="media-thumb" class="aspect-video w-28 shrink-0 rounded-lg bg-slate-200 object-cover sm:w-36" alt="" />
+              <div class="min-w-0 flex-1 self-center">
+                <h2 id="media-title" class="line-clamp-2 break-words font-semibold leading-snug"></h2>
+                <p id="media-meta" class="mt-1 truncate text-sm text-slate-500"></p>
               </div>
             </div>
 
-            <div id="preview-empty" class="mt-4 soft p-4 text-sm text-slate-500">Awaiting preview</div>
-            <div id="preview-message" class="mt-3 hidden text-sm"></div>
-
-            <article id="preview-card" class="mt-4 hidden soft overflow-hidden">
-              <div class="grid gap-0 md:grid-cols-[220px_minmax(0,1fr)]">
-                <div class="aspect-video bg-slate-200 md:aspect-auto">
-                  <img id="preview-thumb" class="h-full w-full object-cover" alt="" />
+            <!-- 1. Choose -->
+            <div id="pane-options" class="border-t border-slate-100 p-4">
+              <div class="grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end">
+                <div>
+                  <div class="label">Format</div>
+                  <div class="segmented" role="radiogroup" aria-label="Format">
+                    <button id="mode-audio" type="button" class="seg-btn active" role="radio" aria-checked="true">Audio · MP3</button>
+                    <button id="mode-video" type="button" class="seg-btn" role="radio" aria-checked="false">Video · MP4</button>
+                  </div>
                 </div>
-                <div class="grid gap-4 p-4">
-                  <div class="min-w-0">
-                    <div class="flex flex-wrap gap-2">
-                      <span id="preview-kind" class="rounded-full bg-slate-900 px-2.5 py-1 text-[11px] text-white">video</span>
-                      <span id="preview-duration" class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-600">--</span>
-                      <span id="preview-size" class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] text-slate-600">--</span>
-                    </div>
-                    <h2 id="preview-title" class="mt-3 break-words text-xl font-semibold leading-tight text-slate-950"></h2>
-                    <p id="preview-meta" class="mt-2 text-sm text-slate-600"></p>
-                  </div>
-
-                  <div class="grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-                    <div>
-                      <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Output</div>
-                      <div class="grid grid-cols-2 gap-2">
-                        <button id="mode-audio" class="mode-btn active px-3 py-2 text-sm font-semibold" data-mode="audio">Audio</button>
-                        <button id="mode-video" class="mode-btn px-3 py-2 text-sm font-semibold" data-mode="video">Video</button>
-                      </div>
-                    </div>
-
-                    <div id="quality-panel" class="hidden">
-                      <div class="mb-2 flex items-center justify-between gap-3">
-                        <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Quality</span>
-                        <span id="quality-note" class="text-xs text-slate-500"></span>
-                      </div>
-                      <div id="quality-options" class="flex flex-wrap gap-2"></div>
-                    </div>
-                  </div>
-
-                  <div class="flex flex-wrap items-center gap-3">
-                    <button id="btn-create" class="btn-primary min-h-11 px-5 text-sm font-semibold" disabled>
-                      Start Download
-                    </button>
-                    <button id="btn-transcript" class="btn min-h-11 px-4 text-sm font-semibold" type="button">
-                      Copy Transcript
-                    </button>
-                    <span id="create-result" class="text-sm text-slate-600"></span>
-                  </div>
+                <div id="quality-wrap" class="hidden">
+                  <label class="label" for="quality-select">Quality</label>
+                  <select id="quality-select" class="field select h-10 text-sm"></select>
                 </div>
               </div>
-            </article>
+              <button id="btn-create" type="button" class="btn-primary mt-4 h-11 w-full text-sm font-semibold">Download</button>
+              <p id="options-note" class="mt-2 text-center text-xs text-slate-400"></p>
+            </div>
+
+            <!-- 2. Working -->
+            <div id="pane-progress" class="hidden border-t border-slate-100 p-4" aria-live="polite">
+              <div class="mb-2 flex items-baseline justify-between gap-3 text-sm">
+                <span id="job-stage" class="truncate font-medium text-slate-700"></span>
+                <span id="job-percent" class="tabular-nums font-medium text-slate-700"></span>
+              </div>
+              <div class="progress-track"><div id="job-bar" class="progress-bar"></div></div>
+              <div class="mt-2.5 flex items-center justify-between gap-3 text-xs text-slate-500">
+                <span id="job-stats" class="tabular-nums"></span>
+                <button id="btn-cancel" type="button" class="link-muted">Cancel</button>
+              </div>
+            </div>
+
+            <!-- 3. Done -->
+            <div id="pane-result" class="hidden border-t border-slate-100 p-4">
+              <div class="flex items-center gap-3">
+                <span id="job-result-icon" class="result-icon" aria-hidden="true"></span>
+                <div class="min-w-0 flex-1">
+                  <div id="job-result-title" class="font-medium"></div>
+                  <div id="job-result-text" class="truncate text-sm text-slate-500"></div>
+                </div>
+              </div>
+              <button id="btn-save" type="button" class="btn-primary mt-4 hidden h-11 w-full text-sm font-semibold">Save file</button>
+              <button id="btn-retry" type="button" class="btn mt-4 hidden h-11 w-full text-sm font-semibold">Try again</button>
+              <div class="mt-3 text-center">
+                <button id="btn-another" type="button" class="link-muted text-sm">Download another format</button>
+              </div>
+            </div>
+
+            <div id="card-message" class="hidden mx-4 mb-4 text-sm"></div>
+
+            <div id="transcript-row" class="flex items-center justify-center border-t border-slate-100 bg-slate-50/60 px-4 py-2.5">
+              <button id="btn-transcript" type="button" class="link-muted inline-flex items-center gap-1.5 text-sm">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+                <span id="transcript-label">Copy transcript</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- Other downloads from this session that still need attention -->
+          <section id="tray" class="hidden">
+            <div class="mb-1.5 mt-3 px-1 text-xs font-medium uppercase tracking-wide text-slate-400">Also downloading</div>
+            <div id="tray-list" class="panel divide-y divide-slate-100 overflow-hidden"></div>
           </section>
+        </main>
 
-          <section class="panel p-4 sm:p-5">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 class="text-lg font-semibold">Current Job</h2>
-                <p id="selected-job-label" class="text-sm text-slate-500">No job selected</p>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button id="btn-cancel" class="btn px-3 py-2 text-sm">Cancel</button>
-                <button id="btn-download" class="btn-primary px-3 py-2 text-sm">Download</button>
-                <button id="btn-copy-stats" class="btn px-3 py-2 text-sm">Copy Job JSON</button>
-              </div>
-            </div>
-
-            <div class="soft p-4">
-              <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
-                <div class="flex min-w-0 items-center gap-2">
-                  <span id="live-status" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">idle</span>
-                  <span id="live-stage" class="truncate text-slate-700">idle</span>
-                </div>
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                  <span id="live-percent">0%</span>
-                  <span id="live-eta">ETA --</span>
-                  <span id="live-speed">Speed --</span>
-                </div>
-              </div>
-              <div class="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
-                <div
-                  id="live-bar"
-                  class="h-2.5 w-0 rounded-full bg-gradient-to-r from-emerald-400 via-blue-500 to-indigo-500 transition-all duration-500"
-                ></div>
-              </div>
-              <div id="job-facts" class="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-3"></div>
-              <div id="job-output" class="mt-3 hidden rounded-lg bg-white/70 p-3"></div>
-              <div id="job-message" class="mt-3 hidden text-sm"></div>
-            </div>
-          </section>
-        </div>
-
-        <aside class="panel p-4 sm:p-5">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <main id="history-view" class="mx-auto hidden max-w-5xl px-4 pb-16 pt-8 sm:pt-12">
+          <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 class="text-lg font-semibold">Recent Jobs</h2>
-              <p id="refresh-label" class="text-sm text-slate-500">Idle</p>
+              <h1 class="text-2xl font-semibold tracking-tight">Your downloads</h1>
+              <p class="mt-1 text-sm text-slate-500">Pick one to see its details. Files can be saved for 24 hours after they're ready.</p>
             </div>
-            <button id="btn-refresh" class="btn px-3 py-2 text-sm">Refresh</button>
+            <a href="/" data-nav class="btn-primary h-10 px-4 text-sm font-semibold">New download</a>
           </div>
-          <div id="jobs-message" class="mb-3 hidden text-sm"></div>
-          <div id="jobs-list" class="grid max-h-[660px] gap-3 overflow-auto pr-1"></div>
-        </aside>
-      </section>
-    </main>
+          <div id="history-message" class="mb-3 hidden text-sm"></div>
+          <div id="history-body"></div>
+        </main>
+      </div>
+    </div>
 
     <div id="admin-root" class="hidden min-h-screen"></div>
 
-    <div
-      id="copy-toast"
-      class="copy-toast pointer-events-none fixed bottom-5 right-5 hidden rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white shadow-lg"
-    >
+    <div id="usage-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="usage-title">
+      <div class="panel w-full max-w-sm p-5">
+        <div class="mb-4 flex items-center justify-between">
+          <h2 id="usage-title" class="font-semibold">Usage &amp; limits</h2>
+          <button id="btn-usage-close" type="button" class="icon-btn" aria-label="Close">
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.3 5.3a1 1 0 0 0-1.4 1.4L8.6 10l-3.7 3.3a1 1 0 1 0 1.4 1.4L10 11.4l3.3 3.3a1 1 0 0 0 1.4-1.4L11.4 10l3.3-3.3a1 1 0 0 0-1.4-1.4L10 8.6 6.3 5.3Z"/></svg>
+          </button>
+        </div>
+        <div id="usage-body" class="grid gap-3 text-sm"></div>
+      </div>
+    </div>
+
+    <div id="copy-toast" class="copy-toast pointer-events-none fixed bottom-5 left-1/2 z-[60] hidden rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white shadow-lg" role="status">
       Copied
     </div>
 

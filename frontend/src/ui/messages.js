@@ -1,27 +1,38 @@
 import { els } from "./elements.js";
 
+const TARGETS = {
+  auth: () => els.authMessage,
+  preview: () => els.previewMessage,
+  card: () => els.cardMessage,
+  history: () => els.historyMessage,
+};
+
+const TONES = {
+  error: "border-rose-200 bg-rose-50 text-rose-700",
+  success: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  info: "border-slate-200 bg-white/80 text-slate-600",
+};
+
 export function setMessage(target, message, type = "info") {
-  const el = messageElement(target);
+  const el = TARGETS[target]?.();
   if (!el) return;
+  // Keep the layout classes from the markup (margins etc.); only swap the message styling.
+  if (el.dataset.baseClass === undefined) {
+    el.dataset.baseClass = el.className.split(/\s+/).filter((c) => c && c !== "hidden").join(" ");
+  }
+  const base = el.dataset.baseClass;
   if (!message) {
     el.textContent = "";
-    el.className = "hidden text-sm";
+    el.className = `${base} hidden`;
     return;
   }
-
-  const tone =
-    type === "error"
-      ? "border-rose-200 bg-rose-50 text-rose-700"
-      : type === "success"
-        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-        : "border-slate-200 bg-slate-50 text-slate-600";
   el.textContent = message;
-  el.className = `rounded-lg border px-3 py-2 text-sm ${tone}`;
+  el.className = `${base} rounded-xl border px-3 py-2 ${TONES[type] || TONES.info}`;
 }
 
 export function clearMessage(target) {
   if (target === "all") {
-    for (const name of ["auth", "preview", "job", "jobs"]) clearMessage(name);
+    for (const name of Object.keys(TARGETS)) clearMessage(name);
     return;
   }
   setMessage(target, "");
@@ -37,13 +48,5 @@ export function showCopyToast(message) {
   showCopyToast.timer = window.setTimeout(() => {
     els.copyToast.classList.add("hidden");
     els.copyToast.classList.remove("show");
-  }, 1200);
-}
-
-function messageElement(target) {
-  if (target === "auth") return els.authMessage;
-  if (target === "preview") return els.previewMessage;
-  if (target === "job") return els.jobMessage;
-  if (target === "jobs") return els.jobsMessage;
-  return null;
+  }, 1500);
 }

@@ -163,8 +163,9 @@ class JobsStore:
             ).fetchall()
             return [JobRecord(**dict(r)) for r in rows]
 
-    def list_jobs_for_user(self, user: str, limit: int = 50) -> list[JobRecord]:
+    def list_jobs_for_user(self, user: str, limit: int = 50, offset: int = 0) -> list[JobRecord]:
         limit = max(1, min(int(limit), 200))
+        offset = max(0, int(offset))
         with get_conn() as conn:
             rows = conn.execute(
                 """
@@ -172,19 +173,19 @@ class JobsStore:
                 FROM jobs
                 WHERE user = ?
                 ORDER BY created_at DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (user, limit),
+                (user, limit, offset),
             ).fetchall()
             return [JobRecord(**dict(r)) for r in rows]
 
-    def list_jobs_admin(
-        self,
-        user: str | None = None,
-        status: str | None = None,
-        limit: int = 100,
-        offset: int = 0,
-    ) -> list[JobRecord]:
+    def count_jobs_for_user(self, user: str) -> int:
+        with get_conn() as conn:
+            row = conn.execute("SELECT COUNT(*) AS c FROM jobs WHERE user = ?", (user,)).fetchone()
+            return int(row["c"])
+
+    @staticmethod
+    def _admin_filters(user: str | None, status: str | None) -> tuple[str, list[object]]:
         clauses: list[str] = []
         args: list[object] = []
         if user:
@@ -193,8 +194,22 @@ class JobsStore:
         if status:
             clauses.append("status = ?")
             args.append(status)
+        return (f"WHERE {' AND '.join(clauses)}" if clauses else ""), args
 
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    def count_jobs_admin(self, user: str | None = None, status: str | None = None) -> int:
+        where, args = self._admin_filters(user, status)
+        with get_conn() as conn:
+            row = conn.execute(f"SELECT COUNT(*) AS c FROM jobs {where}", tuple(args)).fetchone()
+            return int(row["c"])
+
+    def list_jobs_admin(
+        self,
+        user: str | None = None,
+        status: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[JobRecord]:
+        where, args = self._admin_filters(user, status)
         safe_limit = max(1, min(int(limit), 500))
         safe_offset = max(0, int(offset))
         args.extend([safe_limit, safe_offset])

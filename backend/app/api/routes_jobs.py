@@ -1,9 +1,11 @@
 # backend/app/api/routes_jobs.py
 import asyncio
+from typing import Annotated
 import json
 import shutil
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import Query, Response
 from fastapi.responses import FileResponse
 from fastapi.responses import StreamingResponse
 from pathlib import Path
@@ -369,10 +371,15 @@ def download(
 
 @router.get("", response_model=list[JobResponse])
 def list_jobs(
-    current_user: UserRecord = Depends(get_current_user), limit: int = 50
+    current_user: UserRecord = Depends(get_current_user),
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    response: Response = None,
 ) -> list[JobResponse]:
     store = JobsStore()
-    jobs = store.list_jobs_for_user(user=current_user.username, limit=limit)
+    if response is not None:
+        response.headers["X-Total-Count"] = str(store.count_jobs_for_user(current_user.username))
+    jobs = store.list_jobs_for_user(user=current_user.username, limit=limit, offset=offset)
     return [_to_job_response(j) for j in jobs]
 
 

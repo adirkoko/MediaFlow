@@ -84,15 +84,13 @@ class UsersRepository:
             ).fetchone()
             return _row_to_user(row)
 
-    def list_users(
+    def _user_filters(
         self,
-        status: str | None = None,
-        role: str | None = None,
-        search: str | None = None,
-        include_deleted: bool = False,
-        limit: int = 100,
-        offset: int = 0,
-    ) -> list[UserRecord]:
+        status: str | None,
+        role: str | None,
+        search: str | None,
+        include_deleted: bool,
+    ) -> tuple[str, list[object]]:
         clauses: list[str] = []
         args: list[object] = []
 
@@ -116,6 +114,30 @@ class UsersRepository:
             args.extend([pattern, pattern])
 
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        return where, args
+
+    def count_users(
+        self,
+        status: str | None = None,
+        role: str | None = None,
+        search: str | None = None,
+        include_deleted: bool = False,
+    ) -> int:
+        where, args = self._user_filters(status, role, search, include_deleted)
+        with get_conn() as conn:
+            row = conn.execute(f"SELECT COUNT(*) AS c FROM users {where}", tuple(args)).fetchone()
+            return int(row["c"])
+
+    def list_users(
+        self,
+        status: str | None = None,
+        role: str | None = None,
+        search: str | None = None,
+        include_deleted: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[UserRecord]:
+        where, args = self._user_filters(status, role, search, include_deleted)
         safe_limit = max(1, min(int(limit), 500))
         safe_offset = max(0, int(offset))
         args.extend([safe_limit, safe_offset])

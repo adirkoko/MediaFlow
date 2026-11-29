@@ -74,6 +74,12 @@ class RegistrationRequestsService:
                 raise conflict(UNAVAILABLE_MESSAGE)
             raise
 
+    def count_requests(self, status: str | None = None) -> int:
+        try:
+            return self._requests.count_requests(status=status)
+        except ValueError as exc:
+            raise bad_request(str(exc))
+
     def list_requests(
         self,
         status: str | None = None,

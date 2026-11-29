@@ -46,10 +46,31 @@ backend/app/
   core/            Settings, JWT/password helpers, auth dependencies, error helpers
   models/          Pydantic request/response schemas
 frontend/src/
-  main.js          Entry for the user app; admin/ is the /admin dashboard
-  api/client.js    fetch wrapper; turns the backend's `detail` field into error messages
-  jobs/, preview.js, auth.js, access_request.js   UI features
+  main.js          Entry point: wires every event handler
+  router.js        Switches the user app between "/" (home) and "/history"; admin/ has its own router
+  api/client.js    fetch wrapper (ApiError with status/code) and apiPage() for paged lists
+  auth.js          Sign-in screen vs. app view, sign out, expired-session handling
+  preview.js       Link field, preview loading, format/quality options, starting a download, transcript
+  card.js          The main media card: options -> progress (speed, ETA) -> Save file, plus live SSE updates
+  downloads.js     "Also downloading" under the card, and save/cancel/retry actions used everywhere
+  history.js       History page: paged list + details card for the selected download
+  jobs/helpers.js  Plain-language status/stage/error text; local job titles and saved state
+  limits.js        Near-limit hint in the header and the Usage & limits dialog
+  ui/friendly.js   Turns server errors into plain-language messages
+  ui/messages.js   Inline messages; tones: error (red), success (green), info (grey)
+  ui/pager.js      Shared page navigation ("Showing 26–50 of 312", ‹ 1 … 4 5 6 … 13 ›)
+  ui/select.js     Styled dropdown for every <select class="select">; the native select stays hidden underneath
+  admin/           Admin panel: index.js (router + layout), ui.js (shared tables, badges, dialogs),
+                   pages/ (overview, people, activity, settings, security)
 ```
+
+The user app is a single column built around one card per link: choose a format, watch progress, save the file. Downloads started in the same tab that still need something (running, ready to save, failed) show under the card. Everything else is behind a click: History (its own page at `/history`), Usage & limits and Admin (user menu).
+
+Long lists never load everything: History and every admin list fetch one page at a time (`limit`/`offset`, total from `X-Total-Count`), and the page number lives in the URL.
+
+All text a regular user sees should be plain language. Map new error codes in `ui/friendly.js` (request errors) or `jobs/helpers.js` (failed downloads); never show raw server messages.
+
+The admin panel puts what needs a person first (Overview shows pending requests, blocks and failures), shows usernames instead of IDs, and uses dialogs instead of browser `confirm`/`prompt`.
 
 ## How a job flows
 
@@ -63,4 +84,5 @@ frontend/src/
 - Schema changes go in `ensure_db_initialized()` as `CREATE ... IF NOT EXISTS` or `_try_add_column`. There is no separate migration tool.
 - Jobs are owned by `username`. Renaming a user updates `jobs.user` in the same transaction.
 - The frontend escapes all server data with `escapeHtml` before putting it into HTML; keep doing that.
+- The jobs API has no video title, so the frontend stores each job's title and thumbnail in `localStorage` when the download starts, along with which files were already saved. In another browser, jobs fall back to the filename.
 - The JWT `role` claim is used only for frontend routing. The backend checks the role in the database on every request.

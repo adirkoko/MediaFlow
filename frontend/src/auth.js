@@ -1,50 +1,75 @@
 import { api } from "./api/client.js";
-import { renderJobs, renderSelectedJob, refreshJobs, stopLive } from "./jobs/index.js";
-import { renderPreview } from "./preview.js";
+import { detachCurrentJob } from "./card.js";
+import { renderTray, resumeActiveJob } from "./downloads.js";
+import { refreshLimits } from "./limits.js";
+import { clearLink } from "./preview.js";
+import { goTo, renderView } from "./router.js";
 import { getCurrentUserFromToken, getToken, setToken } from "./session.js";
 import { state } from "./state.js";
 import { els } from "./ui/elements.js";
 import { clearMessage, setMessage } from "./ui/messages.js";
 
+/** Switch between the sign-in screen and the app. Also used by /admin. */
 export function updateTokenStatus() {
-  const present = Boolean(getToken());
+  const signedIn = Boolean(getToken());
+  els.loginView.classList.toggle("hidden", signedIn);
+  els.appView.classList.toggle("hidden", !signedIn);
+
   const user = getCurrentUserFromToken();
-  els.tokenPill.textContent = present
-    ? `Signed in${user?.role === "admin" ? " - admin" : ""}`
-    : "Signed out";
-  els.tokenPill.className = present
-    ? "rounded-full bg-emerald-100 px-3 py-1 text-xs text-emerald-700"
-    : "rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600";
+  const name = user?.username || "Account";
+  els.userName.textContent = name;
+  els.userAvatar.textContent = name.slice(0, 1);
+  els.adminLink.classList.toggle("hidden", user?.role !== "admin");
 }
 
 export async function login() {
-  const data = await api("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({
-      username: els.username.value.trim(),
-      password: els.password.value,
-    }),
-  });
-  setToken(data.access_token);
+  const username = els.username.value.trim();
+  const password = els.password.value;
+  if (!username || !password) {
+    setMessage("auth", "Please enter your username and password.", "error");
+    return;
+  }
+  els.btnLogin.disabled = true;
+  try {
+    const data = await api("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    setToken(data.access_token);
+    els.password.value = "";
+    clearMessage("auth");
+    await onSignedIn();
+  } finally {
+    els.btnLogin.disabled = false;
+  }
+}
+
+export async function onSignedIn() {
   updateTokenStatus();
-  els.password.value = "";
-  await refreshJobs({ silent: true });
-  setMessage("auth", "Logged in.", "success");
+  renderView();
+  els.jobUrl.focus();
+  await Promise.all([resumeActiveJob().catch(() => {}), refreshLimits()]);
 }
 
 export function logout() {
-  stopLive();
+  detachCurrentJob();
   setToken(null);
-  updateTokenStatus();
-  state.preview = null;
+  state.history = { ...state.history, items: [], total: 0, loaded: false, selectedId: null };
+  if (window.location.pathname !== "/" && !window.location.pathname.startsWith("/admin")) goTo("/", { replace: true });
   state.jobs = [];
-  state.selectedJob = null;
-  state.selectedJobId = null;
-  renderPreview();
-  renderJobs();
-  renderSelectedJob();
-  clearMessage("preview");
-  clearMessage("job");
-  clearMessage("jobs");
-  setMessage("auth", "Logged out.", "info");
+  state.limits = null;
+  sessionStorage.removeItem("mf_session_jobs");
+  clearLink();
+  renderTray();
+  clearMessage("all");
+  updateTokenStatus();
+  els.username.focus();
+}
+
+/** Called when any request reports the session is no longer valid. */
+export function handleExpiredSession(err) {
+  if (err?.status !== 401 || !getToken()) return false;
+  logout();
+  setMessage("auth", "You were signed out. Please sign in again.", "info");
+  return true;
 }
